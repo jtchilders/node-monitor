@@ -67,9 +67,10 @@ def test_filter_and_category_bar(migrated_db, tmp_path):
    idx = client.get("/")
    assert idx.status_code == 200
    # total_processes in category bar should match live count
-   # We just ensure the page contains the filter input and toggle
+   # Ensure the page contains the filter input and both current mode controls.
    assert 'id="process-filter"' in idx.text
-   assert 'id="toggle-mode"' in idx.text
+   assert 'id="toggle-mode-process"' in idx.text
+   assert 'id="toggle-mode-user"' in idx.text
 
 
 def test_toggle_user_process_mode(migrated_db, tmp_path):
@@ -79,7 +80,8 @@ def test_toggle_user_process_mode(migrated_db, tmp_path):
    client = TestClient(app)
    resp = client.get("/")
    assert resp.status_code == 200
-   assert "toggle-mode" in resp.text
+   assert "toggle-mode-process" in resp.text
+   assert "toggle-mode-user" in resp.text
 
 
 def test_disconnected_banner_on_500(tmp_path):

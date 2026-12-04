@@ -147,6 +147,28 @@ def test_partition_name_uses_utc_month():
 # --- with a database ------------------------------------------------------------------
 
 
+LIVE_PROCESS_HISTORY_ONLY = {"cmdline_hash", "tags"}
+
+
+def _stored_columns(url, table):
+   rows = _rows(
+      url,
+      "SELECT column_name FROM information_schema.columns"
+      " WHERE table_schema = 'node_monitor' AND table_name = %s",
+      (table,),
+   )
+   return {r["column_name"] for r in rows}
+
+
+def test_live_process_history_only_values_are_not_live_columns(migrated_db):
+   live = _last(scripted_records(), LIVE_PROCESSES).row
+   for proc in live["processes"]:
+      assert LIVE_PROCESS_HISTORY_ONLY <= proc.keys()
+   assert LIVE_PROCESS_HISTORY_ONLY.isdisjoint(_stored_columns(migrated_db, "live_processes"))
+   for table in ("process_samples", "command_lines"):
+      assert LIVE_PROCESS_HISTORY_ONLY <= _stored_columns(migrated_db, table)
+
+
 def test_each_kind_round_trips(migrated_db):
    recs = scripted_records()
    batch = [
@@ -195,7 +217,11 @@ def test_each_kind_round_trips(migrated_db):
    procs = _rows(migrated_db, "SELECT * FROM live_processes ORDER BY pid")
    assert len(procs) == len(live["processes"]) == 2
    for stored, proc in zip(procs, sorted(live["processes"], key=lambda p: p["pid"]), strict=True):
-      _assert_stored(stored, proc)
+      # cmdline_hash is derived for history/catalog identity; live_processes
+      # deliberately stores the current process fields, not that extra column.
+      _assert_stored(stored, proc, skip={"cmdline_hash", "tags"})
+      assert "cmdline_hash" not in stored
+      assert "tags" not in stored
       assert (stored["system"], stored["node"], stored["ts"]) == (*NODE, live["ts"])
    assert procs[0]["cmdline"] == "claude --token ***"
 

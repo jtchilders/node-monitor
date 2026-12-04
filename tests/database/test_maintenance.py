@@ -31,7 +31,9 @@ def _partitions(conn, table):
 def test_ensure_partitions_creates_three_months_per_table_idempotently(migrated_db):
    with connect(migrated_db, autocommit=True) as conn:
       created = ensure_partitions(conn, NOW)
-      assert len(created) == 12
+      # Four monthly tables get current + two future months; process_samples
+      # additionally gets today + two future daily partitions.
+      assert len(created) == 15
       assert "node_metrics_1m_y2026m11" in created
       assert "collection_events_y2027m01" in created
       assert ensure_partitions(conn, NOW) == []
@@ -96,7 +98,7 @@ def test_run_reports_created_and_dropped(migrated_db):
       result = run(conn, NOW, RetentionConfig())
       assert result["dropped"] == ["collection_events_y2026m01"]
       assert result["skipped"] == []
-      assert len(result["created"]) == 12
+      assert len(result["created"]) == 15
 
 
 def test_retention_skips_a_partition_whose_parent_is_locked(migrated_db, monkeypatch):

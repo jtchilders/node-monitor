@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from psycopg.types.json import Jsonb
 
-from node_monitor.database.codec import decode_record, encode_record, to_db_value
+from node_monitor.database.codec import db_value_for, decode_record, encode_record, to_db_value
 from node_monitor.pipeline.records import (
    COLLECTION_EVENT,
    COMMAND_LINES,
@@ -65,6 +65,18 @@ def test_to_db_value_wraps_containers_in_jsonb_without_non_finite_floats():
    assert value.obj == {"a": None, "b": [1.5, None, {"c": None}], "d": "x"}
    lst = to_db_value([math.nan, 2])
    assert isinstance(lst, Jsonb) and lst.obj == [None, 2]
+
+
+def test_db_value_for_binds_text_array_columns_as_lists_and_json_columns_as_jsonb():
+   tags = db_value_for("process_samples", "tags", ["a\x00", "b"])
+   assert tags == ["a", "b"] and not isinstance(tags, Jsonb)
+   assert db_value_for("command_lines", "nodes", ("n1", "n2")) == ["n1", "n2"]
+   assert db_value_for("command_lines", "tags", []) == []
+   assert db_value_for("command_lines", "tags", None) is None
+   gpus = db_value_for("node_hardware", "gpus", [{"name": "A100"}])
+   assert isinstance(gpus, Jsonb) and gpus.obj == [{"name": "A100"}]
+   # The same column name in a table where it is not an array stays JSON.
+   assert isinstance(db_value_for("other", "tags", ["x"]), Jsonb)
 
 
 def test_to_db_value_scalars():
