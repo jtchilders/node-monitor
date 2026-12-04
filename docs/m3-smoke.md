@@ -2,6 +2,8 @@
 
 M3 adds history persistence (`process_samples` daily 30d, `command_lines` 730d), table-driven tags, `/analytics` + `/commands` APIs and pages, and CLI `history`/`commands search`/`reclassify`.
 
+Table grains, retention, sampling coverage and the sensitivity of stored command lines are defined in [data-storage.md](data-storage.md); this page is only a smoke checklist.
+
 Vendor pins: Vue 3.4.38 + Chart.js 4.4.9 under `node_monitor/web/static/vendor/` (no CDN).
 
 ## Local verification (no PG)
@@ -24,8 +26,8 @@ node-monitor database migrate
 node-monitor database status          # current version 3, partitions for process_samples + command_lines
 
 # 2. Wait ~10 min for samples
-#    - every minute: notable (cpu≥0.1s / rss≥1 GiB / ai_agent / tagged)
-#    - at minute 0: hourly census (all user processes with hourly=true)
+#    - every census: notable processes only (cpu≥0.1s / rss≥1 GiB / ai_agent / tagged)
+#    - at minute 0 of each hour: every user process (hourly=true)
 
 # 3. Check counts
 psql "$NODE_MONITOR_DB_URL" -c "select count(*) from node_monitor.process_samples"
@@ -58,8 +60,8 @@ node-monitor reclassify --dry-run
 
 ## Expected signals
 
-- `process_samples` grows each minute (notable) and spikes at :00 (hourly).
-- `command_lines` has one row per `(system, username, cmdline_hash)` with `nodes` and `sample_count`.
+- `process_samples` grows each minute (notable processes only) and spikes at :00 (every user process, hourly). It is not every process every minute.
+- `command_lines` has one row per `(system, username, cmdline_hash)` with `nodes` and `sample_count`, including system-process commands. It holds complete command arguments subject to best-effort masking (sensitive; see data-storage.md before sharing query output).
 - Tags like `agent.skip_permissions` appear for `claude --dangerously-skip-permissions`.
 - `/analytics` ≤730 points per series (auto-bucket), dormancy uses `idle>1h OR absent`.
 - `/commands` ILIKE escapes `%`/`_`, regex 400 on bad pattern, unknowns → 200 empty.
