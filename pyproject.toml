@@ -15,6 +15,9 @@ dependencies = [
    "rich>=13",
    # vendor pins: vue@3.4.38, chart.js@4.4.9 (under node_monitor/web/static/vendor/)
    "fastapi>=0.110",
+   # FastAPI 0.165 telemetry is incompatible with OpenTelemetry API 1.46;
+   # keep the compatible 1.44–1.45 API range until FastAPI supports 1.46.
+   "opentelemetry-api>=1.44,<1.46",
    "uvicorn[standard]>=0.29",
    "jinja2>=3.1",
 ]
