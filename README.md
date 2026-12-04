@@ -41,8 +41,9 @@ node-monitor soak replay ~/node-monitor/logs/soak/<timestamp> [--config PATH] \
 
 `soak replay` feeds every recorded line through the per-node pipeline (classification,
 redaction, minute and 5-minute aggregation) and prints the storage record counts per node.
-`--write-records` writes each record as a `{kind, row}` JSON line; the rows hold redacted
-but still sensitive command lines, so the file is owner-only. A capture recorded without
+`--write-records` writes each record as a `{kind, row}` JSON line; the rows hold complete
+command arguments subject to best-effort masking and remain sensitive (see
+[docs/data-storage.md](docs/data-storage.md)), so the file is owner-only. A capture recorded without
 `--full-census` has no process rows, so it yields node metrics but no process or usage
 records.
 
@@ -92,7 +93,7 @@ node-monitor idle --min-idle 2h --format csv
 
 ## History and analytics (M3)
 
-Collector stores notable processes (cpu≥0.1s/rss≥1 GiB/ai_agent/tagged) each minute and every user process at minute 0 into `process_samples` (daily partitions, 30d), and distinct redacted cmdlines into `command_lines` (730d). Tags (e.g. `agent.skip_permissions`) are table-driven in `pipeline/tags.py`.
+The collector stores, from each census, the notable processes (cpu≥0.1s/rss≥1 GiB/ai_agent/tagged) plus every user process at minute zero of each hour into `process_samples` (daily partitions, 30 days). This is selective sampling, not every process every minute. Every distinct observed command line, including system processes, goes into the `command_lines` catalog (730 days from `last_seen`). Stored command arguments are subject to best-effort masking and remain sensitive operational telemetry; see [docs/data-storage.md](docs/data-storage.md) for table grains, retention, what the data can and cannot answer, and access guidance. Tags (e.g. `agent.skip_permissions`) are table-driven in `pipeline/tags.py`.
 
 | Command | Shows |
 | --- | --- |
@@ -120,7 +121,9 @@ Vendor: Vue `3.4.38` + Chart.js `4.4.9` under `node_monitor/web/static/vendor/` 
 
 ## Database
 
-The collector writes to PostgreSQL (database and schema `node_monitor`). Two roles are
+The collector writes to PostgreSQL (database and schema `node_monitor`), the active
+operational store; [docs/data-storage.md](docs/data-storage.md) describes its tables,
+retention and sensitivity. Two roles are
 used: `node_monitor_owner` (owns the schema; the collector and migrations) and
 `node_monitor_reader` (SELECT only; web and CLI). Configure them in the config file:
 
@@ -128,7 +131,8 @@ used: `node_monitor_owner` (owns the schema; the collector and migrations) and
 - `web.database_url`: reader-role URL
 - `database.connect_timeout_sec` (default 10): connection timeout, rounded up to whole
   seconds; must be a finite positive number
-- `retention.*_days` (defaults 730 / 730 / 180) and `spool.max_bytes` (default 1 GiB)
+- `retention.*_days` (defaults: `process_samples` 30, `command_lines` 730, node metrics and
+  usage summaries 730, collection events 180) and `spool.max_bytes` (default 1 GiB)
 
 `NODE_MONITOR_DB_URL` and `NODE_MONITOR_WEB_DB_URL` override the two URLs. If a URL in
 the file contains a password, the file must have mode 0600 or loading fails.
