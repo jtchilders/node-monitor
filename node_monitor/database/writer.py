@@ -18,7 +18,7 @@ from psycopg import sql
 from psycopg.pq import TransactionStatus
 
 from node_monitor.config import RetentionConfig
-from node_monitor.database.codec import to_db_value
+from node_monitor.database.codec import db_value_for, to_db_value
 from node_monitor.database.connect import DatabaseUnavailable, connect, is_unavailable
 from node_monitor.database.maintenance import (
    PARTITION_KEY,
@@ -462,7 +462,7 @@ class DatabaseWriter:
                _PROCESS_SAMPLE_SQL,
                [
                   [
-                     to_db_value(r.get(c))
+                     db_value_for("process_samples", c, r.get(c))
                      for c in _PROCESS_SAMPLE_IDENTITY + ("ts",) + _PROCESS_SAMPLE_COLUMNS
                   ]
                   for r in plan.process_samples
@@ -472,7 +472,10 @@ class DatabaseWriter:
          if plan.command_lines:
             cur.executemany(
                _COMMAND_LINE_SQL,
-               [[to_db_value(r.get(c)) for c in _COMMAND_LINE_COLUMNS] for r in plan.command_lines],
+               [
+                  [db_value_for("command_lines", c, r.get(c)) for c in _COMMAND_LINE_COLUMNS]
+                  for r in plan.command_lines
+               ],
             )
             written["command_lines"] += cur.rowcount
          if plan.events:

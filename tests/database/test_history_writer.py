@@ -128,14 +128,43 @@ def test_writer_upserts_samples_idempotent(migrated_db):
    assert sorted(row["nodes"]) == ["n1.example", "n2.example"]
 
 
-def test_retention_drops_old_partition(migrated_db):
-   """process_samples at exactly 30d must drop, command_lines at now-730d kept."""
-   now = datetime(2026, 11, 15, 12, tzinfo=UTC)
-   # Create daily partitions: one at exactly 30d old (should drop), one 29d old (keep)
-   cutoff_day = (now - timedelta(days=30)).date()  # 2026-10-16
-   keep_day = (now - timedelta(days=29)).date()  # 2026-10-17
+def test_writer_binds_tags_and_nodes_as_text_arrays(migrated_db):
+   ts = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
    with connect(migrated_db, autocommit=True) as conn:
-      for d in (cutoff_day, keep_day):
+      conn.execute(
+         "CREATE TABLE node_monitor.process_samples_y20261101"
+         " PARTITION OF node_monitor.process_samples"
+         " FOR VALUES FROM ('2026-11-01 00:00+00') TO ('2026-11-02 00:00+00')"
+      )
+   tags = ["gpu", 'say "hi", {x}', "nul\x00byte"]
+   _write(
+      migrated_db,
+      [
+         _sample_row(ts, pid=1, tags=tags),
+         _sample_row(ts, pid=2, start_time=200, tags=None),
+         _cmdline_row(tags=tags, nodes=["n1.example", "n2.example"]),
+         _cmdline_row(cmdline_hash="h2", tags=None, nodes=[]),
+      ],
+   )
+   expected = ["gpu", 'say "hi", {x}', "nulbyte"]
+   rows = _rows(migrated_db, "SELECT pid, tags FROM process_samples ORDER BY pid")
+   assert [r["tags"] for r in rows] == [expected, None]
+   rows = _rows(migrated_db, "SELECT cmdline_hash, tags, nodes FROM command_lines ORDER BY 1")
+   assert [(r["tags"], r["nodes"]) for r in rows] == [
+      (expected, ["n1.example", "n2.example"]),
+      (None, []),
+   ]
+
+
+def test_retention_drops_only_wholly_expired_daily_partition(migrated_db):
+   """Daily process partitions drop only when their upper boundary precedes cutoff."""
+   now = datetime(2026, 11, 15, 12, tzinfo=UTC)
+   # The 30-day cutoff falls at 2026-10-16 12:00 UTC. The 10-15 partition ends
+   # before it and is expired; the 10-16 partition overlaps the retained range.
+   expired_day = (now - timedelta(days=31)).date()  # 2026-10-15
+   keep_day = (now - timedelta(days=30)).date()  # 2026-10-16
+   with connect(migrated_db, autocommit=True) as conn:
+      for d in (expired_day, keep_day):
          nxt = d + timedelta(days=1)
          conn.execute(
             f"CREATE TABLE IF NOT EXISTS node_monitor.process_samples_y{d:%Y%m%d}"
@@ -144,7 +173,7 @@ def test_retention_drops_old_partition(migrated_db):
          )
       retention = RetentionConfig(process_samples_days=30, command_lines_days=730)
       result = apply_retention(conn, now, retention)
-      assert f"process_samples_y{cutoff_day:%Y%m%d}" in result["dropped"]
+      assert f"process_samples_y{expired_day:%Y%m%d}" in result["dropped"]
       assert f"process_samples_y{keep_day:%Y%m%d}" not in result["dropped"]
 
    # command_lines boundary: last_seen == now-730d must be kept

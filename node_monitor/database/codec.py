@@ -59,6 +59,21 @@ def to_db_value(value):
    return _clean(value)
 
 
+# Columns declared text[]; every other container column is jsonb.
+_TEXT_ARRAY_COLUMNS = {
+   "process_samples": frozenset({"tags"}),
+   "command_lines": frozenset({"tags", "nodes"}),
+}
+
+
+def db_value_for(table: str, column: str, value):
+   """`value` as a SQL parameter for `table`.`column`: a list for a text[] column, else as
+   to_db_value."""
+   if column in _TEXT_ARRAY_COLUMNS.get(table, ()) and isinstance(value, (list, tuple)):
+      return [_clean(v) for v in value]
+   return to_db_value(value)
+
+
 def _encode(value):
    if isinstance(value, datetime):
       return {_DT: value.isoformat()}

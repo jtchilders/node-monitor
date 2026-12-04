@@ -180,4 +180,3 @@ def test_resource_pies_present(tmp_path):
    js = js_path2.read_text()
    assert "rss-total" in js and "cpu-total" in js
    assert "buildResourcePieDataset" in js or "createResourcePieChart" in js
-

@@ -94,6 +94,8 @@ def test_clicking_pie_slice_sets_filter():
    assert "onSliceClick" in idx_js
    # clicking Other clears filter (sets empty string)
    assert '""' in idx_js or "''" in idx_js
+
+
 def test_buildResourcePieDataset_weights_by_rss():
    from node_monitor.web.live_charts import buildResourcePieDataset
 
@@ -135,4 +137,3 @@ def test_activity_other_merges_with_overflow_other():
    assert len(other_slices) == 1, f"expected one 'other' slice, got {other_slices}"
    # head had "other" plus overflow folded in, so its count > 5
    assert other_slices[0]["count"] > 5
-
